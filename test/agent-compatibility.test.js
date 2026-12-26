@@ -36,7 +36,7 @@ for (const metadata of catalogs) {
       const config = values(providerArguments({ ...options, engine: { version, source: 'bundled' } }));
       assert.equal(config['features.multi_agent_v2'], false);
       assert.equal(config.model_catalog_json, fileURLToPath(catalogFile));
-      assert.equal(config.model, options.model);
+      assert.equal(config.model, version === '0.180.0' ? undefined : options.model);
       assert.equal(config['features.multi_agent'], undefined, 'do not enable agents against user preference');
     }
   });

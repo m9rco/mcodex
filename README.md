@@ -78,7 +78,7 @@ mcodex exec "解释这个仓库的入口"
 
 `login`、`logout`、`doctor`、`engine` 和包装器帮助命令由 mcodex 处理；其他命令和参数转交官方 Codex。模型、工作目录、沙箱和审批选项仍通过 Codex 参数控制，例如 `mcodex --model <模型名>`。
 
-运行包 0.3.5 使用官方 Codex 0.180.0。先用 `mcodex doctor` 查看当前网关账号提供的模型 ID。若列表中包含目标模型，可在交互界面用 `/model` 切换，或在启动时指定。
+运行包 0.3.5 和 0.3.6 使用官方 Codex 0.180.0。先用 `mcodex doctor` 查看当前网关账号提供的模型 ID。若列表中包含目标模型，可在交互界面用 `/model` 切换，或在启动时指定。
 
 ```sh
 mcodex doctor
@@ -86,7 +86,9 @@ mcodex -m gpt-6.3-astra
 mcodex exec -m gpt-6.2-sol "概括当前目录"
 ```
 
-临时指定的模型优先于已保存的默认值，退出后保留原设置。旧默认模型下架时也可以直接用 `-m` 选择可用模型。重新运行 `mcodex login --model <id>` 可固定默认值。省略 `--model` 登录会恢复按网关顺序自动选择。模型和账号权限的关系见[模型目录](docs/ENGINE-AND-CONTEXT.md#模型目录)。
+从运行包 0.3.6 起，普通新会话优先使用本次 `-m` 指定的模型。没有指定时，先采用网关仍提供的 `/model` 已保存偏好，再使用 `mcodex login --model <id>` 设置的连接默认值。两者都未设置时按网关顺序选择。旧默认模型下架时可以用 `-m` 选择可用模型。详见[模型目录](docs/ENGINE-AND-CONTEXT.md#模型目录)。
+
+本地交互会话使用 `--no-daemon`，让临时网关和密钥只服务于当前进程。单独运行官方 Codex 时，共享后台服务的设置保持不变。
 
 在项目目录运行 `mcodex` 即使用该目录；也可用 `mcodex --cd /home/pushaowei` 明确选择。mcodex 默认给模型的 shell 工具设置 `allow_login_shell=false`，避免登录配置中的 `cd` 在命令执行前把目录切回 `/root` 等主目录。已有终端环境会继承；需要重新加载登录配置时可显式传 `-c allow_login_shell=true`。`mcodex doctor --local` 显示启动目录、`HOME` 和 `CODEX_HOME`，便于区分工作区与用户配置目录；详细复现与限制见[目录漂移排查](docs/ENGINE-AND-CONTEXT.md#工作目录与-shell-启动配置)。
 

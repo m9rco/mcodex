@@ -271,7 +271,8 @@ export async function runCodex(tunnel, args, { model, engine, codexEntry, signal
   return withShellEnvironment(codexEnvironment(tunnel.key), async env => {
     const catalog = await gatewayCatalog(engine, tunnel);
     signal?.throwIfAborted();
-    const child = spawn(engine.command, [...engine.prefix, ...codexArguments(providerArguments({ origin: tunnel.origin, model, engine, catalog }), args)], {
+    const defaults = providerArguments({ origin: tunnel.origin, model, engine, catalog });
+    const child = spawn(engine.command, [...engine.prefix, ...codexArguments(defaults, args, { engine, model })], {
       cwd,
       stdio: 'inherit',
       env,
