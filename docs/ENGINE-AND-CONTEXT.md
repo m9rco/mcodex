@@ -111,7 +111,9 @@ mcodex 保留调用时的工作目录、`HOME` 和 `CODEX_HOME`，不创建隔�
 | 503 / `Server connection interrupted` | WSS 连接中断；已提交请求不会自动重放 |
 | 504 / 上游响应头或流超时 | 对照服务端和客户端对应阶段的超时预算 |
 
-原生 0.3.5 的 v1 隧道只接受 1 MiB 请求体。0.4.1 增加协商后的 v2：默认 16 MiB，硬上限 32 MiB，并在读取请求体前限制并发占用。旧客户端连接新服务端仍用 v1；新客户端连接旧服务端也保留 v1 的 1 MiB 上限，并给出明确 413。两端都升级才能使用扩大后的上限。
+原生 v1 隧道只接受 1 MiB 请求体。0.4.1 起支持 v2 协商，默认 16 MiB，硬上限 32 MiB。运行包 0.3.6 搭配原生 0.4.3 或 0.4.4 时向网关申请 32 MiB。若 `mcodex doctor` 显示 `configured 32.0 MiB` 和 `request-body cap 16.0 MiB`，说明该连接实际只允许 16 MiB。服务端保持默认 128 MiB 预算时，32 MiB 隧道最多同时预留两条。
+
+长对话和多张图片可能让整个 JSON 请求体超过限制。原生 0.4.3 在上传未完成时拒绝请求，有时会让 Codex 只显示 `stream disconnected before completion: error sending request`。该错误也可能来自其他连接故障。原生 0.4.4 会限时逐块丢弃已拒绝的本地上传，使 Codex 能显示 413、请求大小和本次上限。可在接近上限前运行 `/compact`，已经超限时可新开会话并减少图片数量。
 
 放宽字节上限不会扩大模型本身的上下文窗口。mcodex 不强设 `model_context_window` 或压缩阈值，不截断消息，也不在连接中断后重放可能已执行的工具请求。自定义 loopback provider 在已验收的 Codex 版本中使用本地压缩；它与公共 API 的 remote compact 接口不同，不能只添加一个路径就宣称兼容。
 

@@ -97,7 +97,7 @@ const config = Object.fromEntries(readFileSync(configFile, 'utf8').trim().split(
   return [line.slice(0, at), JSON.parse(line.slice(at + 3))];
 }));
 const key = readFileSync(config.api_key_file, 'utf8').trim();
-record({ type: 'transport-start', pid: process.pid, server: config.server_url, runtimeDirectory: path.dirname(configFile), candidateDirectory: path.dirname(config.server_key_file), connectionTokenMatches: readFileSync(config.server_key_file, 'utf8').trim() === ${JSON.stringify(token)} });
+record({ type: 'transport-start', pid: process.pid, server: config.server_url, maxBodyBytes: config.max_body_bytes, runtimeDirectory: path.dirname(configFile), candidateDirectory: path.dirname(config.server_key_file), connectionTokenMatches: readFileSync(config.server_key_file, 'utf8').trim() === ${JSON.stringify(token)} });
 let catalogCount = 0;
 const server = http.createServer((request, response) => {
   const authenticated = request.headers.authorization === 'Bearer ' + key;
@@ -335,6 +335,15 @@ for (const terminal of ['inputOnly', 'outputOnly']) {
     await assertSavedWithoutHandoff(context, result);
   });
 }
+
+test('supported native clients offer 32 MiB without changing the legacy client configuration', async t => {
+  for (const version of ['0.4.2', '0.4.3', '0.4.4']) {
+    const context = await fixture(t, { configured: true, nativeBinaryVersion: version, nativeMetadataVersion: version });
+    await assertHandoff(context, await run(t, context, ['exec', 'prompt']));
+    const start = (await events(context)).find(event => event.type === 'transport-start');
+    assert.equal(start.maxBodyBytes, version === '0.4.2' ? undefined : 32 * 1024 * 1024);
+  }
+});
 
 test('an explicit exec model supersedes a retired saved model without changing the login', async t => {
   const context = await fixture(t);

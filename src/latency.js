@@ -162,6 +162,7 @@ export function formatDiagnostics(value) {
     lines.push(`Gateway version: ${transport.server_version ?? 'unavailable (older gateway)'}; observed through the authenticated WSS handshake.`);
     if (transport.protocol === 'mlab-tunnel-v1') lines.push('Legacy v1 fallback: request bodies remain capped at 1 MiB; update both the mcodex native transport and gateway for larger contexts.');
     else if (transport.effective_max_body_bytes <= 1024 * 1024) lines.push('Low request-body limit: at most 1 MiB is configured; check both client and gateway max_body_bytes. This is separate from the model token window.');
+    else if (transport.effective_max_body_bytes < transport.configured_max_body_bytes) lines.push('The gateway negotiated a lower upload limit than this client offered. For oversized requests, start a new conversation or send fewer images.');
   } else lines.push('Transport protocol/body limits: unavailable (older native transport, disconnected or invalid observation).');
   if (!value.connected) {
     const failure = formatConnectionFailure(value.last_connection_error);

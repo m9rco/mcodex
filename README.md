@@ -136,7 +136,7 @@ unset MCODEX_CODEX_BIN
 
 外部引擎必须是官方 Codex 可执行文件或其 JS launcher；不要指向 mcodex。指定尚未验证的版本时会提示兼容状态，用户选择仍被保留。`engine check` 只读取官方 npm 元数据，既不安装也不修改默认版本。维护者在更新默认版本前运行真实 CLI 的协议兼容测试；仅修改版本号不构成兼容验证。捆绑引擎关闭官方的启动升级提示，避免提示命令升级到另一个全局 Codex；显式外部引擎保留其自己的升级设置。
 
-原生客户端与服务端 0.4.2 保留协商后的 v2 隧道，默认接受最大 16 MiB 请求体，硬上限 32 MiB，并在读取请求前限制同时占用的内存。旧端仍通过 v1 连接，保留 1 MiB 上限并明确返回 413。请求体字节上限与模型 token 上下文窗口不同；模型窗口仍由 Codex 元数据和上游决定，不会通过虚报窗口或截断会话绕过限制。
+运行包 0.3.6 搭配原生客户端 0.4.3 或 0.4.4 时，向 v2 网关申请最高 32 MiB 请求体。实际采用双方上限中的较小值。默认 16 MiB 的网关仍限制在 16 MiB，旧 v1 连接仍限制在 1 MiB。运行 `mcodex doctor` 查看 `request-body cap`。若长对话或多图请求触发 413，请先新建会话或减少图片数量。请求大小与模型的 token 窗口分别计算，mcodex 不会自动裁剪历史或重发请求。
 
 OpenSpec 必须在实际项目中初始化；新版 Codex 集成为 `.agents/skills/`，在项目根运行 `openspec init --tools codex` 后使用 `$openspec-propose "需求"`。已有集成升级用 `openspec update`。mcodex 保留原有工作目录、`HOME` 与 `CODEX_HOME`。版本隔离、错误分类和项目排查见 [引擎与上下文说明](docs/ENGINE-AND-CONTEXT.md)。
 

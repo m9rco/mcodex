@@ -120,6 +120,9 @@ export async function startTunnel(state, { binary, timeoutMs = 30000, signal, al
       api_key_file: keyFile,
       server_key_file: state.tokenFile,
       server_url: state.server,
+      // Offer the v2 ceiling. The peer can lower it, and v1 stays at 1 MiB.
+      // Leave older/unknown native clients on their own configuration schema.
+      ...(['0.4.3', '0.4.4'].includes(native.version) ? { max_body_bytes: 32 * 1024 * 1024 } : {}),
       // SG may renew OAuth before its 30s inference deadline. Wait longer than
       // the relay's 90s total budget so its structured error can reach Codex.
       header_timeout_seconds: 120,
