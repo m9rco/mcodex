@@ -5,7 +5,7 @@ import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { startTunnel, runCodex, nativePackage, resolveNative, inspectNative, codexEnvironment } from '../src/tunnel.js';
-import { providerArguments, chooseModel, codexArguments, requestedModel } from '../src/provider.js';
+import { providerArguments, chooseModel, codexArguments, requestedModel, savedCodexModel } from '../src/provider.js';
 
 const binary = fileURLToPath(new URL('fixtures/transport.mjs', import.meta.url));
 const codexEntry = fileURLToPath(new URL('fixtures/codex.mjs', import.meta.url));
@@ -137,6 +137,46 @@ test('model defaults follow gateway order and explicit choices still take preced
   assert.equal(requestedModel(['mcp', 'add', 'example', 'python', '-m', 'some.module']), undefined);
   assert.equal(requestedModel(['sandbox', 'python', '-m', 'some.module']), undefined);
   assert.throws(() => requestedModel(['exec', '--model']), /Missing value/);
+});
+
+test('Codex 0.180 uses conversation flags and explicitly selects a local embedded TUI', () => {
+  const options = { engine: { version: '0.180.0' }, model: 'default-model' };
+  const launch = args => codexArguments([], args, options);
+  assert.deepEqual(launch([]), ['--no-daemon', '--model', 'default-model']);
+  assert.deepEqual(launch(['-m', 'manual']), ['--no-daemon', '-m', 'manual']);
+  assert.deepEqual(launch(['exec', '--model=manual', 'prompt']), ['exec', '--model=manual', 'prompt']);
+  assert.deepEqual(launch(['exec', '-c', 'model="manual"', 'prompt']), ['--model', 'manual', 'exec', 'prompt']);
+  assert.deepEqual(launch(['-c', 'model=old', '--model=new']), ['--no-daemon', '--model=new']);
+  assert.deepEqual(launch(['-p', 'personal']), ['--no-daemon', '-p', 'personal']);
+  assert.deepEqual(launch(['--oss']), ['--no-daemon', '--oss']);
+  assert.deepEqual(launch(['--no-daemon', 'hello']), ['--model', 'default-model', '--no-daemon', 'hello']);
+  assert.deepEqual(launch(['--', '-m', 'literal']), ['--no-daemon', '--model', 'default-model', '--', '-m', 'literal']);
+  for (const cmd of ['resume', 'fork']) {
+    assert.deepEqual(launch([cmd, '--last']), ['--no-daemon', cmd, '--last']);
+    assert.deepEqual(launch(['exec', cmd, '--last']), ['exec', cmd, '--last']);
+  }
+  for (const args of [['agents'], ['app-server'], ['--remote', 'unix://'], ['--remote=unix://', 'resume'],
+    ['mcp', 'add', 'test', 'python', '-m', 'example'], ['sandbox', 'bash', '-c', 'model=test']]) {
+    assert.deepEqual(launch(args), args);
+  }
+  assert.deepEqual(codexArguments([], ['hello'], { ...options, engine: { version: '0.163.0' } }), ['hello']);
+});
+
+test('only the root model saved by Codex is eligible for a new conversation', async t => {
+  const { directory } = await fixture(t);
+  const env = { CODEX_HOME: directory };
+  const engine = { version: '0.180.0' };
+  const file = path.join(directory, 'config.toml');
+  await writeFile(file, '# model = "wrong"\nmodel = "gpt-6.3-astra" # selection\n[other]\nmodel="wrong"\n');
+  assert.equal(await savedCodexModel(engine, [], env), 'gpt-6.3-astra');
+  for (const args of [['-m', 'manual'], ['-c', 'model=manual'], ['exec', '--ignore-user-config'], ['--profile=user'],
+    ['agents'], ['--oss'], ['resume'], ['exec', 'fork'], ['--remote=unix://']]) {
+    assert.equal(await savedCodexModel(engine, args, env), undefined);
+  }
+  for (const config of ['[profiles.work]\nmodel="wrong"', 'text = """\nmodel = "wrong"\n"""']) {
+    await writeFile(file, config);
+    assert.equal(await savedCodexModel(engine, [], env), undefined);
+  }
 });
 
 test('Codex config overrides share one scope across subcommands and stop at --', () => {

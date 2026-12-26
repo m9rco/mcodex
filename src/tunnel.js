@@ -120,6 +120,9 @@ export async function startTunnel(state, { binary, timeoutMs = 30000, signal, al
       api_key_file: keyFile,
       server_key_file: state.tokenFile,
       server_url: state.server,
+      // Offer the v2 ceiling. The peer can lower it, and v1 stays at 1 MiB.
+      // Leave older/unknown native clients on their own configuration schema.
+      ...(['0.4.3', '0.4.4'].includes(native.version) ? { max_body_bytes: 32 * 1024 * 1024 } : {}),
       // SG may renew OAuth before its 30s inference deadline. Wait longer than
       // the relay's 90s total budget so its structured error can reach Codex.
       header_timeout_seconds: 120,
@@ -271,7 +274,8 @@ export async function runCodex(tunnel, args, { model, engine, codexEntry, signal
   return withShellEnvironment(codexEnvironment(tunnel.key), async env => {
     const catalog = await gatewayCatalog(engine, tunnel);
     signal?.throwIfAborted();
-    const child = spawn(engine.command, [...engine.prefix, ...codexArguments(providerArguments({ origin: tunnel.origin, model, engine, catalog }), args)], {
+    const defaults = providerArguments({ origin: tunnel.origin, model, engine, catalog });
+    const child = spawn(engine.command, [...engine.prefix, ...codexArguments(defaults, args, { engine, model })], {
       cwd,
       stdio: 'inherit',
       env,

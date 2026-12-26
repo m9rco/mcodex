@@ -62,6 +62,7 @@ function transportLimits(value, connected) {
       || value.request_body_budget_bytes > 1024 * 1024 * 1024
       || (value.protocol === 'mlab-tunnel-v1' && value.effective_max_body_bytes > 1024 * 1024)) return null;
   const result = { protocol: value.protocol, ...Object.fromEntries(names.map(name => [name, value[name]])) };
+  if (value.protocol === 'mlab-tunnel-v2' && value.streaming_uploads === true) result.streaming_uploads = true;
   if (typeof value.server_version === 'string' && value.server_version.length <= 64 && versionPattern.test(value.server_version)) result.server_version = value.server_version;
   return result;
 }
@@ -158,10 +159,16 @@ export function formatDiagnostics(value) {
   const transport = transportLimits(value.transport, value.connected);
   if (transport) {
     const mib = bytes => (bytes / (1024 * 1024)).toFixed(1);
-    lines.push(`Transport: protocol ${transport.protocol === 'mlab-tunnel-v2' ? 'v2' : 'v1'}; request-body cap ${mib(transport.effective_max_body_bytes)} MiB (${transport.effective_max_body_bytes} bytes); configured ${mib(transport.configured_max_body_bytes)} MiB; buffer budget ${mib(transport.request_body_budget_bytes)} MiB.`);
+    if (transport.streaming_uploads) {
+      lines.push(`Transport: protocol v2; streaming uploads enabled; no fixed request-body cap; single-frame threshold ${mib(transport.effective_max_body_bytes)} MiB; buffer budget ${mib(transport.request_body_budget_bytes)} MiB.`);
+    } else {
+      lines.push(`Transport: protocol ${transport.protocol === 'mlab-tunnel-v2' ? 'v2' : 'v1'}; request-body cap ${mib(transport.effective_max_body_bytes)} MiB (${transport.effective_max_body_bytes} bytes); configured ${mib(transport.configured_max_body_bytes)} MiB; buffer budget ${mib(transport.request_body_budget_bytes)} MiB.`);
+    }
     lines.push(`Gateway version: ${transport.server_version ?? 'unavailable (older gateway)'}; observed through the authenticated WSS handshake.`);
-    if (transport.protocol === 'mlab-tunnel-v1') lines.push('Legacy v1 fallback: request bodies remain capped at 1 MiB; update both the mcodex native transport and gateway for larger contexts.');
+    if (transport.streaming_uploads) lines.push('Storage, concurrency, model context and upstream limits still apply.');
+    else if (transport.protocol === 'mlab-tunnel-v1') lines.push('Legacy v1 fallback: request bodies remain capped at 1 MiB; update both the mcodex native transport and gateway for larger contexts.');
     else if (transport.effective_max_body_bytes <= 1024 * 1024) lines.push('Low request-body limit: at most 1 MiB is configured; check both client and gateway max_body_bytes. This is separate from the model token window.');
+    else if (transport.effective_max_body_bytes < transport.configured_max_body_bytes) lines.push('The gateway negotiated a lower upload limit than this client offered. For oversized requests, start a new conversation or send fewer images.');
   } else lines.push('Transport protocol/body limits: unavailable (older native transport, disconnected or invalid observation).');
   if (!value.connected) {
     const failure = formatConnectionFailure(value.last_connection_error);

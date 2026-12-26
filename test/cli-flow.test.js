@@ -97,7 +97,7 @@ const config = Object.fromEntries(readFileSync(configFile, 'utf8').trim().split(
   return [line.slice(0, at), JSON.parse(line.slice(at + 3))];
 }));
 const key = readFileSync(config.api_key_file, 'utf8').trim();
-record({ type: 'transport-start', pid: process.pid, server: config.server_url, runtimeDirectory: path.dirname(configFile), candidateDirectory: path.dirname(config.server_key_file), connectionTokenMatches: readFileSync(config.server_key_file, 'utf8').trim() === ${JSON.stringify(token)} });
+record({ type: 'transport-start', pid: process.pid, server: config.server_url, maxBodyBytes: config.max_body_bytes, runtimeDirectory: path.dirname(configFile), candidateDirectory: path.dirname(config.server_key_file), connectionTokenMatches: readFileSync(config.server_key_file, 'utf8').trim() === ${JSON.stringify(token)} });
 let catalogCount = 0;
 const server = http.createServer((request, response) => {
   const authenticated = request.headers.authorization === 'Bearer ' + key;
@@ -131,7 +131,7 @@ for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => {
 
   const config = path.join(directory, 'config');
   const record = path.join(directory, 'handoff.json');
-  const env = { ...process.env, ...proxyEnv, MCODEX_CONFIG_DIR: config };
+  const env = { ...process.env, CODEX_HOME: path.join(directory, 'codex'), ...proxyEnv, MCODEX_CONFIG_DIR: config };
   delete env.MCODEX_CODEX_BIN;
   const proxyHashes = Object.fromEntries(['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy']
     .map(name => [name, env[name] === undefined ? null : createHash('sha256').update(env[name]).digest('hex')]));
@@ -336,14 +336,49 @@ for (const terminal of ['inputOnly', 'outputOnly']) {
   });
 }
 
+test('supported native clients offer 32 MiB without changing the legacy client configuration', async t => {
+  for (const version of ['0.4.2', '0.4.3', '0.4.4']) {
+    const context = await fixture(t, { configured: true, nativeBinaryVersion: version, nativeMetadataVersion: version });
+    await assertHandoff(context, await run(t, context, ['exec', 'prompt']));
+    const start = (await events(context)).find(event => event.type === 'transport-start');
+    assert.equal(start.maxBodyBytes, version === '0.4.2' ? undefined : 32 * 1024 * 1024);
+  }
+});
+
 test('an explicit exec model supersedes a retired saved model without changing the login', async t => {
   const context = await fixture(t);
   await saveState(context.config, { server, token, model: 'retired-model' });
   const result = await run(t, context, ['exec', '-m', 'test-model', 'prompt']);
   const child = await assertHandoff(context, result);
-  assert.ok(child.args.includes('model="test-model"'));
+  assert.deepEqual(child.args.slice(-4), ['exec', '-m', 'test-model', 'prompt']);
+  assert.equal(child.args.some(arg => arg.startsWith('model=') || arg === '--model'), false);
   const saved = JSON.parse(await readFile(path.join(context.config, 'config.json'), 'utf8'));
   assert.equal(saved.model, 'retired-model');
+});
+
+test('a saved /model preference can replace an obsolete login model without writing either file', async t => {
+  const context = await fixture(t);
+  await saveState(context.config, { server, token, model: 'retired-model' });
+  const codexHome = context.env.CODEX_HOME;
+  await mkdir(codexHome);
+  const config = 'model = "test-model"\nmodel_reasoning_effort = "high"\n';
+  await writeFile(path.join(codexHome, 'config.toml'), config);
+  const result = await run(t, context, [], { terminal: true });
+  const child = await assertHandoff(context, result);
+  assert.ok(child.args.includes('--no-daemon'));
+  assert.equal(child.args.some(arg => /^model(_reasoning_effort)?=/.test(arg)), false);
+  assert.equal(child.args[child.args.indexOf('--model') + 1], 'test-model');
+  assert.equal(await readFile(path.join(codexHome, 'config.toml'), 'utf8'), config);
+  assert.equal(JSON.parse(await readFile(path.join(context.config, 'config.json'), 'utf8')).model, 'retired-model');
+});
+
+test('an unlisted global Codex preference does not replace the gateway login default', async t => {
+  const context = await fixture(t, { configured: true });
+  await mkdir(context.env.CODEX_HOME);
+  await writeFile(path.join(context.env.CODEX_HOME, 'config.toml'), 'model = "unlisted-model"\n');
+  const child = await assertHandoff(context, await run(t, context, ['exec', 'prompt']));
+  assert.deepEqual(child.args.slice(-4), ['--model', 'test-model', 'exec', 'prompt']);
+  assert.equal(child.args.includes('unlisted-model'), false);
 });
 
 test('login leaves automatic selection unpinned and preserves an explicit default', async t => {

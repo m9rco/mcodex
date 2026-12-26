@@ -107,6 +107,15 @@ test('negotiated transport limits expose only whitelisted numeric observations a
   assert.equal(JSON.stringify(result).includes('fixture-transport-secret'), false);
   assert.match(formatDiagnostics(result).join('\n'), /protocol v2; request-body cap 16.0 MiB \(16777216 bytes\)/);
   assert.doesNotMatch(formatDiagnostics(result).join('\n'), /Legacy v1 fallback/);
+  assert.doesNotMatch(formatDiagnostics(result).join('\n'), /lower upload limit/);
+  const lower = await read({ ...body, transport: { ...transport, configured_max_body_bytes: 32 * 1024 * 1024 } });
+  assert.match(formatDiagnostics(lower).join('\n'), /gateway negotiated a lower upload limit/);
+  const streaming = await read({ ...body, transport: { ...transport, configured_max_body_bytes: 32 * 1024 * 1024, streaming_uploads: true } });
+  const description = formatDiagnostics(streaming).join('\n');
+  assert.match(description, /streaming uploads enabled; no fixed request-body cap; single-frame threshold 16.0 MiB/);
+  assert.doesNotMatch(description, /lower upload limit/);
+  const malformed = await read({ ...body, transport: { ...transport, streaming_uploads: 'true' } });
+  assert.doesNotMatch(formatDiagnostics(malformed).join('\n'), /no fixed request-body cap/);
   const legacy = await read({ ...body, transport: { ...transport, protocol: 'mlab-tunnel-v1', effective_max_body_bytes: 1024 * 1024 } });
   assert.match(formatDiagnostics(legacy).join('\n'), /protocol v1; request-body cap 1.0 MiB/);
   assert.match(formatDiagnostics(legacy).join('\n'), /Legacy v1 fallback/);

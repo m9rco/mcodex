@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { loadState, saveState, deleteState, stateDirectory, validateServer, validateToken } from './state.js';
 import { promptText } from './prompt.js';
-import { chooseModel, requestedModel } from './provider.js';
+import { chooseModel, requestedModel, savedCodexModel } from './provider.js';
 import { resolveNative, inspectNative, startTunnel, runCodex } from './tunnel.js';
 import { wrapperVersion, resolveEngine, formatEngine, checkEngineUpdate } from './engine.js';
 
@@ -144,8 +144,12 @@ async function connectWithStatus(state, signal, { telemetry = false, allowCached
   }
 }
 
+function launchModel(models, requested, preferred, loginDefault) {
+  const available = preferred && models.some(item => item?.id === preferred);
+  return chooseModel(models, requested ?? (available ? preferred : loginDefault));
+}
+
 async function launchCodex(tunnel, args, model, signal, engine) {
-  engine ??= await resolveEngine({ signal });
   if (!engine.tested) console.error(`mcodex: Warning: explicitly selected Codex ${engine.version} has not passed the compatibility suite; unset MCODEX_CODEX_BIN to use the bundled engine.`);
   if (process.stderr.isTTY) {
     formatEngine(engine).forEach(line => console.error(`mcodex: ${line}`));
@@ -166,13 +170,16 @@ async function login(options, directory, signal, codexArgs) {
   try {
     await saveState(candidate, { server, token, model: options.model });
     tunnel = await connectWithStatus(await loadState(candidate), signal);
-    const model = chooseModel(tunnel.models, options.model ?? requestedModel(codexArgs ?? []));
+    const engine = codexArgs === undefined ? undefined : await resolveEngine({ signal });
+    const requested = options.model ?? requestedModel(codexArgs ?? []);
+    const preferred = engine && !requested ? await savedCodexModel(engine, codexArgs) : undefined;
+    const model = launchModel(tunnel.models, requested, preferred);
     signal?.throwIfAborted();
     // Only login --model pins a default. First-run -m is for this invocation.
     await saveState(directory, { server, token, model: options.model });
     console.error(`mcodex: connection verified; ${tunnel.models.length} models, selected ${model}.`);
     console.error(`mcodex: connection settings saved to ${directory}.`);
-    if (codexArgs !== undefined) return await launchCodex(tunnel, codexArgs, model, signal);
+    if (codexArgs !== undefined) return await launchCodex(tunnel, codexArgs, model, signal, engine);
     console.error('mcodex: Setup complete. Run `mcodex` to open Codex.');
     return 0;
   } finally {
@@ -258,15 +265,14 @@ export async function main(args) {
     }
     if (ping?.server) state = { ...state, server: ping.server };
     if (args[0] === 'doctor' && args.length !== 1) throw new Error('mcodex doctor takes no arguments.');
-    if (!ping && args[0] !== 'doctor') {
-      const selection = requestedModel(args[0] === 'codex' ? args.slice(1) : args);
-      // Check the requested ID against the cache and gateway before consulting
-      // the saved default, which may have been retired since login.
-      if (selection) state = { ...state, model: selection };
-    }
     await resolveNative();
     const engine = args[0] === 'ping' ? undefined : await resolveEngine({ signal: controller.signal });
-    tunnel = await connectWithStatus(state, controller.signal, {
+    const launch = !ping && args[0] !== 'doctor';
+    const codexArgs = args[0] === 'codex' ? args.slice(1) : args;
+    const selection = launch ? requestedModel(codexArgs) : undefined;
+    const preferred = launch && !selection ? await savedCodexModel(engine, codexArgs) : undefined;
+    // Refresh a cached catalog that lacks the requested or saved model.
+    tunnel = await connectWithStatus({ ...state, model: selection ?? preferred ?? state.model }, controller.signal, {
       telemetry: args[0] === 'doctor',
       allowCachedModels: !['doctor', 'ping'].includes(args[0]),
     });
@@ -316,9 +322,8 @@ export async function main(args) {
       console.log(tunnel.models.map(item => item.id).join('\n'));
       return 0;
     }
-    if (args[0] === 'codex') args = args.slice(1);
-    const model = chooseModel(tunnel.models, state.model);
-    return await launchCodex(tunnel, args, model, controller.signal, engine);
+    const model = launchModel(tunnel.models, selection, preferred, state.model);
+    return await launchCodex(tunnel, codexArgs, model, controller.signal, engine);
   } finally {
     try { await tunnel?.close(); }
     finally { cleanup(); }

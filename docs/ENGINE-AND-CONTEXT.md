@@ -20,12 +20,15 @@ unset MCODEX_CODEX_BIN
 
 ## 模型目录
 
-运行包 0.3.5 对应 [Codex 0.180.0 官方目录](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/models-manager/models.json)，包含 GPT-6.3 Astra、GPT-6.2 Astra、GPT-6.2 Sol 和 GPT-6.1 Terra 等模型。GPT-6.3 Astra 的最低客户端版本是 0.177.0，两个 6.2 模型要求至少 0.166.0。
+运行包 0.3.5 和 0.3.6 对应 [Codex 0.180.0 官方目录](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/models-manager/models.json)，包含 GPT-6.3 Astra、GPT-6.2 Astra、GPT-6.2 Sol 和 GPT-6.1 Terra 等模型。GPT-6.3 Astra 的最低客户端版本是 0.177.0，两个 6.2 模型要求至少 0.166.0。
 
 1. `mcodex doctor` 显示网关返回的账号目录。按 [Sign in with ChatGPT 模型发现说明](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference)，可用范围随账号变化。能列出某个 ID 不能保证当次生成一定成功。
 2. 对有匹配目录的引擎，`/model` 按网关顺序展示账号目录与官方可见模型的交集。每次启动只在私有隧道目录生成临时文件，结束后清理。模型提示、工具定义、推理等级与上下文窗口来自对应版本的官方目录。网关仅提供 ID 和顺序。隐藏模型不会提升为可见候选，指向不可用模型的升级建议会被移除。
 3. `-m`、`--model` 或 `-c model=...` 可临时覆盖旧默认模型。若指定 ID 未命中本机缓存，启动会重新读取网关目录。显式选择不可用模型时会提示检查 `mcodex doctor`，不会替换为其他模型重试。
-4. 0.3.5 起，只有 `login --model <id>` 将模型固定在连接设置中。无固定值时使用网关返回的首个有效 ID。旧设置保留，重新登录时省略 `--model` 即可恢复自动选择。
+4. 0.3.5 起，只有 `login --model <id>` 将模型保存在 mcodex 的连接设置中。重新登录时省略 `--model` 可清除此默认值。
+5. 0.3.6 搭配 Codex 0.180.0 时，普通本地新会话和 `exec` 依次采用本次指定的模型、网关仍提供的 Codex 偏好、连接默认值、网关首个有效 ID。如果连接默认值已下架且没有可用的更高优先级选择，启动会提示改用 `-m`。mcodex 只识别 `$CODEX_HOME/config.toml`（默认 `~/.codex/config.toml`）中由 `/model` 保存的简单顶层 `model` 字段，不写入此文件。推理强度由 Codex 读取和保存。
+
+新会话使用 `--model` 传入模型，兼容旧的简单 `-c model=...` 写法。恢复、分叉、显式 profile 和远程会话不会被追加默认模型。本地交互启动显式传入 `--no-daemon`，让临时隧道配置与当前进程一起退出。它不会修改官方 Codex 的后台服务设置。使用单独的项目配置或手动覆盖推理强度时，其他配置冲突仍可能触发 Codex 的提示。
 
 若新 ID 只出现在 `doctor` 中，可用 `mcodex engine status` 确认引擎版本。网关返回但引擎尚未收录的 ID 仍可通过 `-m` 指定，此时 Codex 可能提示缺少元数据。不要套用其他型号的上下文窗口或工具能力。
 
@@ -108,7 +111,12 @@ mcodex 保留调用时的工作目录、`HOME` 和 `CODEX_HOME`，不创建隔�
 | 503 / `Server connection interrupted` | WSS 连接中断；已提交请求不会自动重放 |
 | 504 / 上游响应头或流超时 | 对照服务端和客户端对应阶段的超时预算 |
 
-原生 0.3.5 的 v1 隧道只接受 1 MiB 请求体。0.4.1 增加协商后的 v2：默认 16 MiB，硬上限 32 MiB，并在读取请求体前限制并发占用。旧客户端连接新服务端仍用 v1；新客户端连接旧服务端也保留 v1 的 1 MiB 上限，并给出明确 413。两端都升级才能使用扩大后的上限。
+运行包 0.3.6 包含原生客户端 0.4.4。请执行 `mcodex doctor` 检查实际连接。
+
+- 显示 `streaming uploads enabled; no fixed request-body cap` 时，v2 隧道不限制请求体总字节数。大于 `single-frame threshold` 或长度未知的 Responses 请求按块传输。网关将分块写入匿名临时文件，完整校验后转发一次。磁盘余量、并发、超时和上游限制仍然有效。
+- 显示 `request-body cap` 时，该值就是当前连接的总量上限。旧 v1 为 1 MiB。未协商分块的 v2 取两端配置的较小值，最多 32 MiB。网关管理员可升级到 0.4.4 并在配置顶层启用 `streaming_uploads = true`，重启服务后重新连接。
+
+长对话和多张图片可能让整个 JSON 请求体超过限制。原生 0.4.3 在上传未完成时拒绝请求，有时会让 Codex 只显示 `stream disconnected before completion: error sending request`。该错误也可能来自其他连接故障。原生 0.4.4 会限时逐块丢弃已拒绝的本地上传，使 Codex 能显示 413、请求大小和本次上限。可在接近上限前运行 `/compact`，已经超限时可新开会话并减少图片数量。
 
 放宽字节上限不会扩大模型本身的上下文窗口。mcodex 不强设 `model_context_window` 或压缩阈值，不截断消息，也不在连接中断后重放可能已执行的工具请求。自定义 loopback provider 在已验收的 Codex 版本中使用本地压缩；它与公共 API 的 remote compact 接口不同，不能只添加一个路径就宣称兼容。
 

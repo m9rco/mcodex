@@ -78,7 +78,7 @@ mcodex exec "解释这个仓库的入口"
 
 `login`、`logout`、`doctor`、`engine` 和包装器帮助命令由 mcodex 处理；其他命令和参数转交官方 Codex。模型、工作目录、沙箱和审批选项仍通过 Codex 参数控制，例如 `mcodex --model <模型名>`。
 
-运行包 0.3.5 使用官方 Codex 0.180.0。先用 `mcodex doctor` 查看当前网关账号提供的模型 ID。若列表中包含目标模型，可在交互界面用 `/model` 切换，或在启动时指定。
+运行包 0.3.5 和 0.3.6 使用官方 Codex 0.180.0。先用 `mcodex doctor` 查看当前网关账号提供的模型 ID。若列表中包含目标模型，可在交互界面用 `/model` 切换，或在启动时指定。
 
 ```sh
 mcodex doctor
@@ -86,7 +86,9 @@ mcodex -m gpt-6.3-astra
 mcodex exec -m gpt-6.2-sol "概括当前目录"
 ```
 
-临时指定的模型优先于已保存的默认值，退出后保留原设置。旧默认模型下架时也可以直接用 `-m` 选择可用模型。重新运行 `mcodex login --model <id>` 可固定默认值。省略 `--model` 登录会恢复按网关顺序自动选择。模型和账号权限的关系见[模型目录](docs/ENGINE-AND-CONTEXT.md#模型目录)。
+从运行包 0.3.6 起，普通新会话优先使用本次 `-m` 指定的模型。没有指定时，先采用网关仍提供的 `/model` 已保存偏好，再使用 `mcodex login --model <id>` 设置的连接默认值。两者都未设置时按网关顺序选择。旧默认模型下架时可以用 `-m` 选择可用模型。详见[模型目录](docs/ENGINE-AND-CONTEXT.md#模型目录)。
+
+本地交互会话使用 `--no-daemon`，让临时网关和密钥只服务于当前进程。单独运行官方 Codex 时，共享后台服务的设置保持不变。
 
 在项目目录运行 `mcodex` 即使用该目录；也可用 `mcodex --cd /home/pushaowei` 明确选择。mcodex 默认给模型的 shell 工具设置 `allow_login_shell=false`，避免登录配置中的 `cd` 在命令执行前把目录切回 `/root` 等主目录。已有终端环境会继承；需要重新加载登录配置时可显式传 `-c allow_login_shell=true`。`mcodex doctor --local` 显示启动目录、`HOME` 和 `CODEX_HOME`，便于区分工作区与用户配置目录；详细复现与限制见[目录漂移排查](docs/ENGINE-AND-CONTEXT.md#工作目录与-shell-启动配置)。
 
@@ -134,7 +136,7 @@ unset MCODEX_CODEX_BIN
 
 外部引擎必须是官方 Codex 可执行文件或其 JS launcher；不要指向 mcodex。指定尚未验证的版本时会提示兼容状态，用户选择仍被保留。`engine check` 只读取官方 npm 元数据，既不安装也不修改默认版本。维护者在更新默认版本前运行真实 CLI 的协议兼容测试；仅修改版本号不构成兼容验证。捆绑引擎关闭官方的启动升级提示，避免提示命令升级到另一个全局 Codex；显式外部引擎保留其自己的升级设置。
 
-原生客户端与服务端 0.4.2 保留协商后的 v2 隧道，默认接受最大 16 MiB 请求体，硬上限 32 MiB，并在读取请求前限制同时占用的内存。旧端仍通过 v1 连接，保留 1 MiB 上限并明确返回 413。请求体字节上限与模型 token 上下文窗口不同；模型窗口仍由 Codex 元数据和上游决定，不会通过虚报窗口或截断会话绕过限制。
+运行包 0.3.6 自带原生客户端 0.4.4。运行 `mcodex doctor` 确认上传模式。显示 `streaming uploads enabled; no fixed request-body cap` 时，超出单帧阈值的请求自动分块，隧道不限制请求体总字节数。若显示 `request-body cap`，则当前连接仍按该上限传输。模型上下文、上游限制、临时存储、并发和超时仍然有效。mcodex 不会自动裁剪历史或重发请求。
 
 OpenSpec 必须在实际项目中初始化；新版 Codex 集成为 `.agents/skills/`，在项目根运行 `openspec init --tools codex` 后使用 `$openspec-propose "需求"`。已有集成升级用 `openspec update`。mcodex 保留原有工作目录、`HOME` 与 `CODEX_HOME`。版本隔离、错误分类和项目排查见 [引擎与上下文说明](docs/ENGINE-AND-CONTEXT.md)。
 
@@ -177,7 +179,7 @@ npm 发布后需等待公开下载并校验冻结 tarball，不能以提交回�
 
 0.4.2 修复大请求写入期间的假心跳超时：Ping 实际写出后才开始等待 Pong。独立的写入预算限制卡住的上传；取消 HTTP 请求后，排队或写入中的数据仍计入内存预算。失联后为后续请求重连，已提交生成不重放。
 
-`mcodex doctor --local` 显示包装器、实际 Codex、原生包及二进制版本；`mcodex doctor` 再显示服务端版本、协商协议、有效请求体上限和安全的最近建连错误。默认 128 MiB 服务端原始请求预算中，64 MiB 用于连接帧预留，按每条 v2 隧道 16 MiB 计算可同时预留 4 条；`ping --compare` 会使用两条连接。达到预算返回 429；这与模型上下文、账户额度和单个请求体上限不同。
+`mcodex doctor --local` 显示包装器、实际 Codex、原生包及二进制版本。`mcodex doctor` 还显示服务端版本、协商协议、分块上传状态或请求体上限，以及最近一次建连错误的摘要。默认 128 MiB 服务端请求预算中，64 MiB 用于连接帧预留，按每条 v2 隧道 16 MiB 计算可同时预留 4 条。`ping --compare` 会使用两条连接。达到预算返回 429。
 
 原生客户端 `write_timeout_seconds` 默认 30 秒，SG 默认心跳失联预算为 45 秒。单独扩大客户端写入预算不能突破服务端心跳限制；持续慢上传仍会有界失败。具体错误分类与排查见 [引擎与上下文说明](docs/ENGINE-AND-CONTEXT.md)。
 
