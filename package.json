@@ -33,7 +33,7 @@
     "build:runtime": "node scripts/build-runtime.mjs"
   },
   "dependencies": {
-    "@openai/codex": "0.163.0"
+    "@openai/codex": "0.180.0"
   },
   "optionalDependencies": {
     "@m9rco/mcodex-linux-x64": "0.1.3",

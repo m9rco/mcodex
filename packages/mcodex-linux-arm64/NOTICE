@@ -2,7 +2,7 @@ mcodex
 Copyright (c) 2026 mlab
 Licensed under the MIT License. See LICENSE.
 
-This distribution uses the official @openai/codex npm package (0.163.0).
+This distribution uses the official @openai/codex npm package (0.180.0).
 Codex is Copyright OpenAI and is distributed under Apache-2.0.
 Its original license and notices remain in its own npm distribution.
 Source: https://github.com/openai/codex

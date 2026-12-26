@@ -5,7 +5,7 @@ import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { startTunnel, runCodex, nativePackage, resolveNative, inspectNative, codexEnvironment } from '../src/tunnel.js';
-import { providerArguments, chooseModel, codexArguments } from '../src/provider.js';
+import { providerArguments, chooseModel, codexArguments, requestedModel } from '../src/provider.js';
 
 const binary = fileURLToPath(new URL('fixtures/transport.mjs', import.meta.url));
 const codexEntry = fileURLToPath(new URL('fixtures/codex.mjs', import.meta.url));
@@ -120,6 +120,23 @@ test('provider uses Responses with no automatic replay; model must exist in the 
   assert.throws(() => chooseModel([]), /no available models/);
   assert.equal(nativePackage('linux', 'arm64'), '@m9rco/mcodex-linux-arm64');
   assert.throws(() => nativePackage('win32', 'x64'), /Unsupported platform/);
+});
+
+test('model defaults follow gateway order and explicit choices still take precedence', () => {
+  const models = [{ id: 'gpt-6.3-astra' }, { id: 'gpt-6.1-sol' }];
+  assert.equal(chooseModel(models), 'gpt-6.3-astra');
+  assert.equal(chooseModel(models, 'gpt-6.1-sol'), 'gpt-6.1-sol');
+  for (const flag of [['-m', 'new'], ['--model', 'new'], ['--model=new'], ['-mnew'], ['-m=new'],
+    ['-c', 'model="new"'], ['--config=model=new'], ['-cmodel = \'new\'']]) {
+    assert.equal(requestedModel(flag), 'new');
+    assert.equal(requestedModel(['exec', ...flag, 'prompt']), 'new');
+  }
+  assert.equal(requestedModel(['--model', 'new', '-c', 'model=old']), 'new');
+  assert.equal(requestedModel(['exec', '-c', 'model=old', '--config=model=new']), 'new');
+  assert.equal(requestedModel(['exec', '--', '--model', 'literal']), undefined);
+  assert.equal(requestedModel(['mcp', 'add', 'example', 'python', '-m', 'some.module']), undefined);
+  assert.equal(requestedModel(['sandbox', 'python', '-m', 'some.module']), undefined);
+  assert.throws(() => requestedModel(['exec', '--model']), /Missing value/);
 });
 
 test('Codex config overrides share one scope across subcommands and stop at --', () => {

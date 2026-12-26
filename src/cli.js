@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { loadState, saveState, deleteState, stateDirectory, validateServer, validateToken } from './state.js';
 import { promptText } from './prompt.js';
-import { chooseModel } from './provider.js';
+import { chooseModel, requestedModel } from './provider.js';
 import { resolveNative, inspectNative, startTunnel, runCodex } from './tunnel.js';
 import { wrapperVersion, resolveEngine, formatEngine, checkEngineUpdate } from './engine.js';
 
@@ -166,10 +166,11 @@ async function login(options, directory, signal, codexArgs) {
   try {
     await saveState(candidate, { server, token, model: options.model });
     tunnel = await connectWithStatus(await loadState(candidate), signal);
-    const model = chooseModel(tunnel.models, options.model);
+    const model = chooseModel(tunnel.models, options.model ?? requestedModel(codexArgs ?? []));
     signal?.throwIfAborted();
-    await saveState(directory, { server, token, model });
-    console.error(`mcodex: connection verified; ${tunnel.models.length} models, default ${model}.`);
+    // Only login --model pins a default. First-run -m is for this invocation.
+    await saveState(directory, { server, token, model: options.model });
+    console.error(`mcodex: connection verified; ${tunnel.models.length} models, selected ${model}.`);
     console.error(`mcodex: connection settings saved to ${directory}.`);
     if (codexArgs !== undefined) return await launchCodex(tunnel, codexArgs, model, signal);
     console.error('mcodex: Setup complete. Run `mcodex` to open Codex.');
@@ -257,6 +258,12 @@ export async function main(args) {
     }
     if (ping?.server) state = { ...state, server: ping.server };
     if (args[0] === 'doctor' && args.length !== 1) throw new Error('mcodex doctor takes no arguments.');
+    if (!ping && args[0] !== 'doctor') {
+      const selection = requestedModel(args[0] === 'codex' ? args.slice(1) : args);
+      // Check the requested ID against the cache and gateway before consulting
+      // the saved default, which may have been retired since login.
+      if (selection) state = { ...state, model: selection };
+    }
     await resolveNative();
     const engine = args[0] === 'ping' ? undefined : await resolveEngine({ signal: controller.signal });
     tunnel = await connectWithStatus(state, controller.signal, {

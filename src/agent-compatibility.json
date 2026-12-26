@@ -1,20 +1,48 @@
 {
-  "schema": 1,
-  "engineVersions": [
-    "0.162.1",
-    "0.163.0"
-  ],
-  "source": "https://github.com/openai/codex/blob/rust-v0.163.0/codex-rs/models-manager/models.json",
-  "sourceSha256": "943ca7fe1d19ed019054158303f0dbbd80b3bef43b3aa425a71aa7cb3fb52c2b",
-  "sourceSemanticSha256": "7359ceba1d5b5226fe3b675bb7b6df4e21d70d310c3b88ed67eb97ccaa8a7e80",
-  "overrides": [
-    "gpt-6-astra",
-    "gpt-6.1-sol",
-    "gpt-6-sol",
-    "gpt-6-luna",
-    "gpt-5.6-sol",
-    "gpt-5.6-terra",
-    "gpt-daybreak-blue-latest",
-    "gpt-daybreak-red-latest"
+  "schema": 2,
+  "catalogs": [
+    {
+      "catalog": "codex-models-0.180.0.json",
+      "engineVersions": [
+        "0.180.0"
+      ],
+      "source": "https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/models-manager/models.json",
+      "sourceSha256": "46a084eb29fd60c0c70794695f30cf0a427f02622e5c5888001bd010de64d8cb",
+      "sourceSemanticSha256": "18cba6777ed9827095d40f661f45822fc52151d86de54ab61cdacdf9a03fc9a8",
+      "overrides": [
+        "gpt-6.3-astra",
+        "gpt-6.2-sol",
+        "gpt-6.2-astra",
+        "gpt-6-astra",
+        "gpt-6.1-sol",
+        "gpt-6.1-terra",
+        "gpt-6-sol",
+        "gpt-6-luna",
+        "gpt-5.6-sol",
+        "gpt-5.6-terra",
+        "gpt-daybreak-blue-latest",
+        "gpt-daybreak-red-latest"
+      ]
+    },
+    {
+      "catalog": "codex-models.json",
+      "engineVersions": [
+        "0.162.1",
+        "0.163.0"
+      ],
+      "source": "https://github.com/openai/codex/blob/rust-v0.163.0/codex-rs/models-manager/models.json",
+      "sourceSha256": "943ca7fe1d19ed019054158303f0dbbd80b3bef43b3aa425a71aa7cb3fb52c2b",
+      "sourceSemanticSha256": "7359ceba1d5b5226fe3b675bb7b6df4e21d70d310c3b88ed67eb97ccaa8a7e80",
+      "overrides": [
+        "gpt-6-astra",
+        "gpt-6.1-sol",
+        "gpt-6-sol",
+        "gpt-6-luna",
+        "gpt-5.6-sol",
+        "gpt-5.6-terra",
+        "gpt-daybreak-blue-latest",
+        "gpt-daybreak-red-latest"
+      ]
+    }
   ]
 }

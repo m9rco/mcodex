@@ -1,10 +1,38 @@
 import { readFileSync } from 'node:fs';
+import { readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const agentCompatibility = JSON.parse(readFileSync(new URL('./agent-compatibility.json', import.meta.url), 'utf8'));
-const compatibleCatalog = fileURLToPath(new URL('./codex-models.json', import.meta.url));
 
-export function providerArguments({ origin, model, engine }) {
+function compatibleCatalog(engine) {
+  const entry = agentCompatibility.catalogs.find(item => item.engineVersions.includes(engine?.version));
+  return entry && fileURLToPath(new URL(entry.catalog, import.meta.url));
+}
+
+// The gateway supplies account-specific IDs, not trusted instructions or tool
+// definitions. Keep the engine's own metadata (including hidden helper models)
+// and limit the picker to the intersection, in gateway order.
+export async function gatewayCatalog(engine, { directory, models }) {
+  const source = compatibleCatalog(engine);
+  if (!source || !directory || !models) return source;
+  const catalog = JSON.parse(await readFile(source, 'utf8'));
+  const order = new Map();
+  for (const item of models) {
+    if (item?.id && !order.has(item.id)) order.set(item.id, order.size + 1);
+  }
+  for (const model of catalog.models) {
+    if (model.visibility !== 'list') continue;
+    if (!order.has(model.slug)) model.visibility = 'hide';
+    else model.priority = order.get(model.slug);
+    if (model.upgrade && !order.has(model.upgrade.model)) model.upgrade = null;
+  }
+  const filename = path.join(directory, 'codex-models.json');
+  await writeFile(filename, JSON.stringify(catalog), { mode: 0o600, flag: 'wx' });
+  return filename;
+}
+
+export function providerArguments({ origin, model, engine, catalog = compatibleCatalog(engine) }) {
   const values = {
     // The official updater installs a separate global Codex. The exact bundled
     // engine is maintained with mcodex; explicitly selected engines own updates.
@@ -15,11 +43,10 @@ export function providerArguments({ origin, model, engine }) {
     // follow these defaults and can explicitly opt back in.
     allow_login_shell: false,
     // A false V2 feature flag alone does not override the model's V2 metadata.
-    // Use the exact upstream catalog with only V2 agent wire formats changed to
-    // V1, so local parallel agents use supported function/custom tool history.
-    ...(agentCompatibility.engineVersions.includes(engine?.version) ? {
+    // Version-matched catalogs use V1 function/custom tool history.
+    ...(catalog ? {
       'features.multi_agent_v2': false,
-      model_catalog_json: compatibleCatalog,
+      model_catalog_json: catalog,
     } : {}),
     model_provider: 'mcodex',
     model,
@@ -37,25 +64,25 @@ export function providerArguments({ origin, model, engine }) {
 }
 
 export function chooseModel(models, requested) {
-  const ids = models.map(item => item.id).filter(id => typeof id === 'string' && id.length > 0);
+  const ids = models.map(item => item?.id).filter(id => typeof id === 'string' && id.length > 0);
   if (requested) {
-    if (!ids.includes(requested)) throw new Error(`Model ${requested} is unavailable on this gateway.`);
+    if (!ids.includes(requested)) throw new Error(`Model ${requested} is unavailable on this gateway. Run mcodex doctor to list models, then use mcodex -m <id>.`);
     return requested;
   }
-  const preferred = ['gpt-6.1-sol', 'gpt-6-sol', 'gpt-5.6-sol'];
-  const model = preferred.find(id => ids.includes(id)) ?? ids[0];
-  if (!model) throw new Error('The gateway returned no available models.');
-  return model;
+  if (!ids.length) throw new Error('The gateway returned no available models.');
+  return ids[0];
 }
 
 // Codex's global repeatable -c flag is replaced, not merged, when a subcommand
 // also supplies -c. Hoist user overrides into the same scope as our defaults,
 // retaining their order and treating everything after -- as literal arguments.
-export function codexArguments(defaults, args) {
+function parseCodexArguments(args) {
   const overrides = [];
   const forwarded = [];
+  let model;
+  let configuredModel;
   // These root options consume the next token even when it names a command.
-  const valueOptions = new Set(['-m', '--model', '-p', '--profile', '-C', '--cd',
+  const valueOptions = new Set(['-p', '--profile', '-C', '--cd',
     '-s', '--sandbox', '-a', '--ask-for-approval', '-i', '--image', '--add-dir',
     '--enable', '--disable', '--local-provider', '--remote', '--remote-cwd', '--remote-auth-token-env']);
   let commandSeen = false;
@@ -64,6 +91,18 @@ export function codexArguments(defaults, args) {
     if (argument === '--') {
       forwarded.push(...args.slice(index));
       break;
+    }
+    if (argument === '-m' || argument === '--model') {
+      model = args[++index];
+      if (!model || model.startsWith('-')) throw new Error(`Missing value for ${argument}.`);
+      forwarded.push(argument, model);
+      continue;
+    }
+    if (argument.startsWith('--model=') || argument.startsWith('-m')) {
+      model = argument.replace(/^(?:--model=|-m=?)/, '');
+      if (!model) throw new Error(`Missing value for ${argument}.`);
+      forwarded.push(argument);
+      continue;
     }
     if (!commandSeen && valueOptions.has(argument)) {
       forwarded.push(argument);
@@ -92,6 +131,18 @@ export function codexArguments(defaults, args) {
       continue;
     }
     overrides.push('-c', value);
+    // Recognize simple model IDs only. Leave other TOML parsing to Codex.
+    const selection = value.match(/^\s*model\s*=\s*(["']?)([\w./:-]+)\1\s*$/);
+    if (selection) configuredModel = selection[2];
   }
+  return { overrides, forwarded, model: model ?? configuredModel };
+}
+
+export function requestedModel(args) {
+  return parseCodexArguments(args).model;
+}
+
+export function codexArguments(defaults, args) {
+  const { overrides, forwarded } = parseCodexArguments(args);
   return [...defaults, ...overrides, ...forwarded];
 }

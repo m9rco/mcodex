@@ -336,6 +336,27 @@ for (const terminal of ['inputOnly', 'outputOnly']) {
   });
 }
 
+test('an explicit exec model supersedes a retired saved model without changing the login', async t => {
+  const context = await fixture(t);
+  await saveState(context.config, { server, token, model: 'retired-model' });
+  const result = await run(t, context, ['exec', '-m', 'test-model', 'prompt']);
+  const child = await assertHandoff(context, result);
+  assert.ok(child.args.includes('model="test-model"'));
+  const saved = JSON.parse(await readFile(path.join(context.config, 'config.json'), 'utf8'));
+  assert.equal(saved.model, 'retired-model');
+});
+
+test('login leaves automatic selection unpinned and preserves an explicit default', async t => {
+  for (const model of [undefined, 'test-model']) {
+    const context = await fixture(t);
+    const flags = model ? ['--model', model] : [];
+    const result = await run(t, context, ['login', '--server', server, '--token-file', context.tokenFile, ...flags]);
+    await assertSavedWithoutHandoff(context, result);
+    const saved = JSON.parse(await readFile(path.join(context.config, 'config.json'), 'utf8'));
+    assert.equal(saved.model, model);
+  }
+});
+
 test('configured interactive mcodex shows connection progress and hands off to the official CLI', async t => {
   const context = await fixture(t, { configured: true });
   const result = await run(t, context, [], { terminal: true });

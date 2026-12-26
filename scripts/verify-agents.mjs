@@ -49,6 +49,7 @@ const server = createServer(async (request, response) => {
     let raw = '';
     for await (const chunk of request) raw += chunk;
     const payload = JSON.parse(raw);
+    assert.equal(payload.model, active.model, 'keep the selected model on the gateway');
     assert.ok(++active.requests <= 8, 'agent fixture must finish without replays');
     const unsupported = payload.input.map(item => item.type ?? 'message').filter(type => !allowed.has(type));
     if (unsupported.length) {
@@ -98,7 +99,9 @@ try {
   console.log(`Parallel agent acceptance engine: ${version}`);
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const controller = new AbortController();
-  active = { requests: 0, children: [], unsupported: [], parentOutput: '', controller };
+  const model = ['0.162.1', '0.163.0'].includes(version) ? 'gpt-6.1-sol' : 'gpt-6.3-astra';
+  active = { requests: 0, children: [], unsupported: [], parentOutput: '', controller, model };
+  console.log(`Testing account-scoped catalog with ${model}`);
   const home = path.join(directory, 'home');
   await mkdir(home);
   // A user's enabled V2 setting must be superseded by subscription defaults.
@@ -109,10 +112,10 @@ try {
   process.chdir(directory);
   const timeout = setTimeout(() => controller.abort(new Error('Parallel agent acceptance timed out')), 45000);
   try {
-    const status = await runCodex({ origin: `http://127.0.0.1:${server.address().port}`, key,
+    const status = await runCodex({ origin: `http://127.0.0.1:${server.address().port}`, key, directory, models: [{ id: model }],
       child: Object.assign(new EventEmitter(), { exitCode: null, signalCode: null }) },
     ['exec', '--skip-git-repo-check', '--ephemeral', '--json', '--dangerously-bypass-approvals-and-sandbox', 'Use two parallel local agents and report both results.'],
-    { model: 'gpt-6.1-sol', engine: { ...engine, version, source: 'external' }, signal: controller.signal });
+    { model, engine: { ...engine, version, source: 'external' }, signal: controller.signal });
     if (active.error) throw active.error;
     assert.equal(status, 0);
     assert.deepEqual(active.unsupported, [], 'subscription requests must not contain V2 agent_message items');
