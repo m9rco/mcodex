@@ -8,7 +8,7 @@ on:
       codex_version:
         description: Exact official version for launch-only inspection; full protocol acceptance runs in the gateway repository
         required: false
-        default: '0.163.0'
+        default: '0.180.0'
 
 permissions:
   contents: read
@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        codex: ['0.162.1', '0.163.0']
+        codex: ['0.162.1', '0.163.0', '0.180.0']
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:

@@ -7,7 +7,7 @@ mcodex 有三个分别维护的组件：Node 包装器、官方 Codex 引擎、R
 默认使用包内已验证的 Codex；设置 `MCODEX_CODEX_BIN` 才会使用外部引擎。变量接受官方可执行文件或 JS launcher 的路径，不接受 mcodex 本身。`mcodex engine status` 显示实际版本、来源、路径和兼容状态。`mcodex engine check` 只读取官方 npm 元数据，不自动更新、不改变用户选择，也不需要网关 Token。
 
 ```sh
-npm install -g @openai/codex@0.163.0
+npm install -g @openai/codex@0.180.0
 MCODEX_CODEX_BIN="$(command -v codex)" mcodex engine status
 MCODEX_CODEX_BIN="$(command -v codex)" mcodex
 # 回到包内默认引擎：
@@ -17,6 +17,17 @@ unset MCODEX_CODEX_BIN
 这让你可以先独立试用新 Codex，再决定是否切换。未验收的显式外部版本会提示未知兼容状态，不能视为已通过协议测试。每次 mcodex 默认引擎更新前，维护者需运行真实官方 CLI 的工具调用、SSE、本地压缩、resume 和取消测试；启动版本检查只是其中一部分。公开仓库的引擎工作流检查实际启动，私有网关仓库负责完整协议矩阵。没有自动安装或自动激活最新版本的机制。捆绑引擎启动时覆盖 `check_for_update_on_startup=false`，避免官方提示的 `npm install -g @openai/codex` 更新到无关的全局安装；显式外部引擎不覆盖该设置。
 
 私有仓库的手动候选工作流接受明确的官方版本，在隔离 npm 安装后校验实际 `--version`，再运行工具调用、SSE、本地压缩、resume、取消和无重放测试。候选通过也不会自动改默认版本或兼容白名单，维护者仍需审核并提交。公开仓库的引擎矩阵检查版本识别、启动和本地工作目录回归，不能代替完整协议测试。
+
+## 模型目录
+
+运行包 0.3.5 对应 [Codex 0.180.0 官方目录](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/models-manager/models.json)，包含 GPT-6.3 Astra、GPT-6.2 Astra、GPT-6.2 Sol 和 GPT-6.1 Terra 等模型。GPT-6.3 Astra 的最低客户端版本是 0.177.0，两个 6.2 模型要求至少 0.166.0。
+
+1. `mcodex doctor` 显示网关返回的账号目录。按 [Sign in with ChatGPT 模型发现说明](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference)，可用范围随账号变化。能列出某个 ID 不能保证当次生成一定成功。
+2. 对有匹配目录的引擎，`/model` 按网关顺序展示账号目录与官方可见模型的交集。每次启动只在私有隧道目录生成临时文件，结束后清理。模型提示、工具定义、推理等级与上下文窗口来自对应版本的官方目录。网关仅提供 ID 和顺序。隐藏模型不会提升为可见候选，指向不可用模型的升级建议会被移除。
+3. `-m`、`--model` 或 `-c model=...` 可临时覆盖旧默认模型。若指定 ID 未命中本机缓存，启动会重新读取网关目录。显式选择不可用模型时会提示检查 `mcodex doctor`，不会替换为其他模型重试。
+4. 0.3.5 起，只有 `login --model <id>` 将模型固定在连接设置中。无固定值时使用网关返回的首个有效 ID。旧设置保留，重新登录时省略 `--model` 即可恢复自动选择。
+
+若新 ID 只出现在 `doctor` 中，可用 `mcodex engine status` 确认引擎版本。网关返回但引擎尚未收录的 ID 仍可通过 `-m` 指定，此时 Codex 可能提示缺少元数据。不要套用其他型号的上下文窗口或工具能力。
 
 ## 工作目录与 shell 启动配置
 
@@ -49,7 +60,7 @@ mcodex --cd /home/pushaowei -c allow_login_shell=false
 
 运行包 0.3.2 修复 `subscription_sharing_unsupported_capability` / `param=input` 的一条可复现路径：官方 Codex 0.162.1 / 0.163.0 的部分模型目录选择 v2 协作模式，子 agent 首个请求包含 `agent_message`，订阅共享接口不接受此类型。仅设置 `features.multi_agent_v2=false` 不足以覆盖模型目录中的版本选择。
 
-对上述确切引擎版本，mcodex 使用对应官方目录的兼容副本，只将声明的 `multi_agent_version` 从 `v2` 改为 `v1`，并关闭显式 v2 特性。模型提示、上下文窗口、推理级别、工具能力等其他字段均保持，单元测试通过还原并比较原目录的 SHA-256 核验。源文件、版本、摘要与变更模型列表见 `src/agent-compatibility.json`，目录遵循上游 Apache-2.0 许可证。
+Codex 0.162.1 / 0.163.0 使用原有兼容目录，0.180.0 使用独立的新版兼容目录。每个随包目录只将声明的 `multi_agent_version` 从 `v2` 改为 `v1`。启动时再按账号筛选显示项，并关闭显式 v2 特性。单元测试还原并比较原目录的 SHA-256。源文件、版本、摘要与变更模型列表见 `src/agent-compatibility.json`，目录遵循上游 Apache-2.0 许可证。
 
 本地并行 agent 继续通过普通 function/custom 工具调用运行，子任务结果保留；不改写、丢弃或解密请求历史。对未知外部引擎不套用旧版目录。显式 CLI 的 `model_catalog_json` 或 v2 开关仍优先，使用者需自行保证兼容。用户配置文件不改写。
 

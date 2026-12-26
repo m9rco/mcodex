@@ -78,6 +78,16 @@ mcodex exec "解释这个仓库的入口"
 
 `login`、`logout`、`doctor`、`engine` 和包装器帮助命令由 mcodex 处理；其他命令和参数转交官方 Codex。模型、工作目录、沙箱和审批选项仍通过 Codex 参数控制，例如 `mcodex --model <模型名>`。
 
+运行包 0.3.5 使用官方 Codex 0.180.0。先用 `mcodex doctor` 查看当前网关账号提供的模型 ID。若列表中包含目标模型，可在交互界面用 `/model` 切换，或在启动时指定。
+
+```sh
+mcodex doctor
+mcodex -m gpt-6.3-astra
+mcodex exec -m gpt-6.2-sol "概括当前目录"
+```
+
+临时指定的模型优先于已保存的默认值，退出后保留原设置。旧默认模型下架时也可以直接用 `-m` 选择可用模型。重新运行 `mcodex login --model <id>` 可固定默认值。省略 `--model` 登录会恢复按网关顺序自动选择。模型和账号权限的关系见[模型目录](docs/ENGINE-AND-CONTEXT.md#模型目录)。
+
 在项目目录运行 `mcodex` 即使用该目录；也可用 `mcodex --cd /home/pushaowei` 明确选择。mcodex 默认给模型的 shell 工具设置 `allow_login_shell=false`，避免登录配置中的 `cd` 在命令执行前把目录切回 `/root` 等主目录。已有终端环境会继承；需要重新加载登录配置时可显式传 `-c allow_login_shell=true`。`mcodex doctor --local` 显示启动目录、`HOME` 和 `CODEX_HOME`，便于区分工作区与用户配置目录；详细复现与限制见[目录漂移排查](docs/ENGINE-AND-CONTEXT.md#工作目录与-shell-启动配置)。
 
 运行包 0.3.1 还修复了非登录启动文件切目录的问题：Bash/Zsh 仍执行原有初始化，随后恢复本次工具的入口目录，再执行工具命令。0.3.0 启动器用户运行 `mcodex update` 获取修复，并重新启动 mcodex 会话；无需再次更新 npm。
@@ -103,7 +113,7 @@ mcodex 使用本机随机端口和临时 API Key，通过官方 Codex 的自定�
 
 主要收益是安装和使用更简单。请求的数据通路仍是原来的 Rust WSS 长连接，Node.js 不参与逐块转发。首次连接和启动进程仍有开销；模型生成速度取决于网络、网关和上游模型，套壳本身不会让模型生成更快。
 
-npm 基线捆绑已验证的 `@openai/codex@0.163.0` 和各平台 Rust 转发程序。可通过 `MCODEX_CODEX_BIN` 显式使用独立安装的官方 Codex，让引擎与包装器分别升级；默认不会自动跟随系统 PATH 或最新版。见下方说明。安装过程中无需编译 Rust，也没有下载二进制的 `postinstall` 脚本。Windows 暂未支持。
+已发布的 npm 启动器 0.3.0 基线捆绑 `@openai/codex@0.163.0` 和各平台 Rust 转发程序。独立运行包有自己的引擎版本，运行 `mcodex engine status` 可核对实际版本。可通过 `MCODEX_CODEX_BIN` 显式使用独立安装的官方 Codex。默认不会自动跟随系统 PATH 或最新版。安装过程中无需编译 Rust，也没有下载二进制的 `postinstall` 脚本。Windows 暂未支持。
 
 Linux 本机工具需要系统允许官方 Codex 创建沙箱。Docker 默认限制可能阻止嵌套沙箱；具体测试条件与平台覆盖见 [验收记录](docs/VALIDATION.md)。
 

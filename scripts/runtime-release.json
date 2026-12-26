@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "version": "0.3.4",
-  "codexVersion": "0.163.0",
+  "version": "0.3.5",
+  "codexVersion": "0.180.0",
   "nativeVersion": "0.4.3",
   "nativePackageVersion": "0.1.4",
   "nativeSources": {

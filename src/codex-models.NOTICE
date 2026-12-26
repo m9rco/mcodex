@@ -3,6 +3,8 @@ Copyright OpenAI
 Licensed under Apache-2.0; see codex-models.LICENSE.
 
 codex-models.json is derived from the official catalog at rust-v0.163.0
-(identical to rust-v0.162.1). Only declared multi_agent_version values were
-changed from v2 to v1 for ChatGPT plan usage compatibility.
+(identical to rust-v0.162.1). codex-models-0.180.0.json is derived from
+rust-v0.180.0. Only declared multi_agent_version values were changed from
+v2 to v1 for ChatGPT plan usage compatibility. The temporary picker catalog
+also reflects the authenticated gateway's available models and order.
 Source and checksums: agent-compatibility.json.
