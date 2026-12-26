@@ -2,22 +2,22 @@
   "schema": 1,
   "version": "0.3.6",
   "codexVersion": "0.180.0",
-  "nativeVersion": "0.4.3",
-  "nativePackageVersion": "0.1.4",
+  "nativeVersion": "0.4.4",
+  "nativePackageVersion": "0.1.5",
   "nativeSources": {
     "linux-x64": {
-      "url": "https://github.com/m9rco/mlab-gateway-client/releases/download/v0.4.3/mlab-gateway-v0.4.3-x86_64-unknown-linux-musl.tar.gz",
-      "sha256": "44b14cdaf7b1614621f67bd30280d3d523e3f72ebbd57da219760ccbe5f5d01c",
+      "url": "https://github.com/m9rco/mlab-gateway-client/releases/download/v0.4.4/mlab-gateway-v0.4.4-x86_64-unknown-linux-musl.tar.gz",
+      "sha256": "9019f776a148bbff360a4b6269189041d6b2b9a9a04112345bb764fb8bfb6927",
       "archiveMember": "mlab-gateway"
     },
     "linux-arm64": {
-      "url": "https://github.com/m9rco/mlab-gateway-client/releases/download/v0.4.3/mlab-gateway-v0.4.3-aarch64-unknown-linux-musl.tar.gz",
-      "sha256": "16f34e256fe35fbafc1bd92a7ae7c19b68c8ab4ad0b29b59463b69436abc6b63",
+      "url": "https://github.com/m9rco/mlab-gateway-client/releases/download/v0.4.4/mlab-gateway-v0.4.4-aarch64-unknown-linux-musl.tar.gz",
+      "sha256": "f6c5fb76ca08b7912c594d2bdc53bb098423f89e9e4fd37b5543a6f5b7d69cf3",
       "archiveMember": "mlab-gateway"
     },
     "darwin-arm64": {
-      "url": "https://github.com/m9rco/mlab-gateway-client/releases/download/v0.4.3/mlab-gateway-v0.4.3-aarch64-apple-darwin.tar.gz",
-      "sha256": "5ebaaf3784fd9ab6c243c8de76983823706557d2e6090a8f7aedec70adae928b",
+      "url": "https://github.com/m9rco/mlab-gateway-client/releases/download/v0.4.4/mlab-gateway-v0.4.4-aarch64-apple-darwin.tar.gz",
+      "sha256": "f77cd704e22d12043f031347b02c88645df33cea660067599dea718459f9c92a",
       "archiveMember": "mlab-gateway"
     }
   }

@@ -136,7 +136,7 @@ unset MCODEX_CODEX_BIN
 
 外部引擎必须是官方 Codex 可执行文件或其 JS launcher；不要指向 mcodex。指定尚未验证的版本时会提示兼容状态，用户选择仍被保留。`engine check` 只读取官方 npm 元数据，既不安装也不修改默认版本。维护者在更新默认版本前运行真实 CLI 的协议兼容测试；仅修改版本号不构成兼容验证。捆绑引擎关闭官方的启动升级提示，避免提示命令升级到另一个全局 Codex；显式外部引擎保留其自己的升级设置。
 
-运行包 0.3.6 搭配原生客户端 0.4.3 或 0.4.4 时，向 v2 网关申请最高 32 MiB 请求体。实际采用双方上限中的较小值。默认 16 MiB 的网关仍限制在 16 MiB，旧 v1 连接仍限制在 1 MiB。运行 `mcodex doctor` 查看 `request-body cap`。若长对话或多图请求触发 413，请先新建会话或减少图片数量。请求大小与模型的 token 窗口分别计算，mcodex 不会自动裁剪历史或重发请求。
+运行包 0.3.6 自带原生客户端 0.4.4。运行 `mcodex doctor` 确认上传模式。显示 `streaming uploads enabled; no fixed request-body cap` 时，超出单帧阈值的请求自动分块，隧道不限制请求体总字节数。若显示 `request-body cap`，则当前连接仍按该上限传输。模型上下文、上游限制、临时存储、并发和超时仍然有效。mcodex 不会自动裁剪历史或重发请求。
 
 OpenSpec 必须在实际项目中初始化；新版 Codex 集成为 `.agents/skills/`，在项目根运行 `openspec init --tools codex` 后使用 `$openspec-propose "需求"`。已有集成升级用 `openspec update`。mcodex 保留原有工作目录、`HOME` 与 `CODEX_HOME`。版本隔离、错误分类和项目排查见 [引擎与上下文说明](docs/ENGINE-AND-CONTEXT.md)。
 
@@ -179,7 +179,7 @@ npm 发布后需等待公开下载并校验冻结 tarball，不能以提交回�
 
 0.4.2 修复大请求写入期间的假心跳超时：Ping 实际写出后才开始等待 Pong。独立的写入预算限制卡住的上传；取消 HTTP 请求后，排队或写入中的数据仍计入内存预算。失联后为后续请求重连，已提交生成不重放。
 
-`mcodex doctor --local` 显示包装器、实际 Codex、原生包及二进制版本；`mcodex doctor` 再显示服务端版本、协商协议、有效请求体上限和安全的最近建连错误。默认 128 MiB 服务端原始请求预算中，64 MiB 用于连接帧预留，按每条 v2 隧道 16 MiB 计算可同时预留 4 条；`ping --compare` 会使用两条连接。达到预算返回 429；这与模型上下文、账户额度和单个请求体上限不同。
+`mcodex doctor --local` 显示包装器、实际 Codex、原生包及二进制版本。`mcodex doctor` 还显示服务端版本、协商协议、分块上传状态或请求体上限，以及最近一次建连错误的摘要。默认 128 MiB 服务端请求预算中，64 MiB 用于连接帧预留，按每条 v2 隧道 16 MiB 计算可同时预留 4 条。`ping --compare` 会使用两条连接。达到预算返回 429。
 
 原生客户端 `write_timeout_seconds` 默认 30 秒，SG 默认心跳失联预算为 45 秒。单独扩大客户端写入预算不能突破服务端心跳限制；持续慢上传仍会有界失败。具体错误分类与排查见 [引擎与上下文说明](docs/ENGINE-AND-CONTEXT.md)。
 

@@ -111,7 +111,10 @@ mcodex 保留调用时的工作目录、`HOME` 和 `CODEX_HOME`，不创建隔�
 | 503 / `Server connection interrupted` | WSS 连接中断；已提交请求不会自动重放 |
 | 504 / 上游响应头或流超时 | 对照服务端和客户端对应阶段的超时预算 |
 
-原生 v1 隧道只接受 1 MiB 请求体。0.4.1 起支持 v2 协商，默认 16 MiB，硬上限 32 MiB。运行包 0.3.6 搭配原生 0.4.3 或 0.4.4 时向网关申请 32 MiB。若 `mcodex doctor` 显示 `configured 32.0 MiB` 和 `request-body cap 16.0 MiB`，说明该连接实际只允许 16 MiB。服务端保持默认 128 MiB 预算时，32 MiB 隧道最多同时预留两条。
+运行包 0.3.6 包含原生客户端 0.4.4。请执行 `mcodex doctor` 检查实际连接。
+
+- 显示 `streaming uploads enabled; no fixed request-body cap` 时，v2 隧道不限制请求体总字节数。大于 `single-frame threshold` 或长度未知的 Responses 请求按块传输。网关将分块写入匿名临时文件，完整校验后转发一次。磁盘余量、并发、超时和上游限制仍然有效。
+- 显示 `request-body cap` 时，该值就是当前连接的总量上限。旧 v1 为 1 MiB。未协商分块的 v2 取两端配置的较小值，最多 32 MiB。网关管理员可升级到 0.4.4 并在配置顶层启用 `streaming_uploads = true`，重启服务后重新连接。
 
 长对话和多张图片可能让整个 JSON 请求体超过限制。原生 0.4.3 在上传未完成时拒绝请求，有时会让 Codex 只显示 `stream disconnected before completion: error sending request`。该错误也可能来自其他连接故障。原生 0.4.4 会限时逐块丢弃已拒绝的本地上传，使 Codex 能显示 413、请求大小和本次上限。可在接近上限前运行 `/compact`，已经超限时可新开会话并减少图片数量。
 
